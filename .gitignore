@@ -1,0 +1,60 @@
+# ============================================================
+# Python
+# ============================================================
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# ============================================================
+# Środowiska wirtualne i sekrety
+# ============================================================
+.venv/
+venv/
+env/
+.env
+*.env
+
+# ============================================================
+# Jupyter i edytor
+# ============================================================
+.ipynb_checkpoints/
+.vscode/
+.idea/
+
+# ============================================================
+# System operacyjny
+# ============================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ============================================================
+# Dane
+# ============================================================
+# Surowe dane i cache odpowiedzi API: odtwarzane przez notebook 01.
+# Katalog zostaje w repo dzięki pustemu plikowi .gitkeep.
+data/raw/*
+!data/raw/.gitkeep
+
+# Dane przetworzone (małe pliki CSV i GeoJSON) są commitowane, żeby kolejne
+# notebooki dało się uruchomić bez ponownego ETL. Aby je wyłączyć z repo,
+# odkomentuj dwie linie poniżej.
+# data/processed/*
+# !data/processed/.gitkeep
+
+# ============================================================
+# Pliki tymczasowe
+# ============================================================
+*.tmp
+*.log
+
+# ============================================================
+# Quarto (raport końcowy)
+# ============================================================
+/.quarto/
+*_cache/

@@ -1,0 +1,81 @@
+{
+  "unit_level": 2,
+  "years": [
+    2004,
+    2005,
+    2006,
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2020,
+    2021,
+    2022,
+    2023,
+    2024
+  ],
+  "rows": {
+    "panel_long": 2032,
+    "panel_wide": 336
+  },
+  "units": 16,
+  "inspection_status": {
+    "OK": 1680
+  },
+  "variables": [
+    {
+      "zmienna": "bezrobocie",
+      "bdl_id": "60270",
+      "nazwa_bdl": "ogółem",
+      "jednostka": "%",
+      "rok_min": 2004,
+      "rok_max": 2025,
+      "n_lat": 22
+    },
+    {
+      "zmienna": "pkb_per_capita",
+      "bdl_id": "458421",
+      "nazwa_bdl": "produkt krajowy brutto na 1 mieszkańca",
+      "jednostka": "zł",
+      "rok_min": 2000,
+      "rok_max": 2024,
+      "n_lat": 25
+    },
+    {
+      "zmienna": "wynagrodzenia",
+      "bdl_id": "64428",
+      "nazwa_bdl": "ogółem",
+      "jednostka": "zł",
+      "rok_min": 2002,
+      "rok_max": 2025,
+      "n_lat": 24
+    },
+    {
+      "zmienna": "inwestycje_na_mieszkanca",
+      "bdl_id": "60520",
+      "nazwa_bdl": "ogółem",
+      "jednostka": "zł",
+      "rok_min": 2000,
+      "rok_max": 2024,
+      "n_lat": 25
+    },
+    {
+      "zmienna": "ludnosc",
+      "bdl_id": "72305",
+      "nazwa_bdl": "ogółem | ogółem",
+      "jednostka": "osoba",
+      "rok_min": 1995,
+      "rok_max": 2025,
+      "n_lat": 31
+    }
+  ]
+}
