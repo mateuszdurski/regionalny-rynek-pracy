@@ -1,3 +1,4 @@
+
 # ============================================================
 # Python
 # ============================================================
@@ -18,6 +19,8 @@ venv/
 env/
 .env
 *.env
+.env.*
+!.env.example
 
 # ============================================================
 # Jupyter i edytor
@@ -37,13 +40,10 @@ desktop.ini
 # Dane
 # ============================================================
 # Surowe dane i cache odpowiedzi API: odtwarzane przez notebook 01.
-# Katalog zostaje w repo dzięki pustemu plikowi .gitkeep.
-data/raw/*
+data/raw/**
 !data/raw/.gitkeep
 
-# Dane przetworzone (małe pliki CSV i GeoJSON) są commitowane, żeby kolejne
-# notebooki dało się uruchomić bez ponownego ETL. Aby je wyłączyć z repo,
-# odkomentuj dwie linie poniżej.
+# Dane przetworzone (małe pliki CSV i GeoJSON) są commitowane.
 # data/processed/*
 # !data/processed/.gitkeep
 
@@ -54,7 +54,7 @@ data/raw/*
 *.log
 
 # ============================================================
-# Quarto (raport końcowy)
+# Quarto
 # ============================================================
-/.quarto/
+.quarto/
 *_cache/
