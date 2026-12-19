@@ -1,0 +1,5 @@
+﻿test,statystyka,p,opis
+Wooldridge (autokorelacja),13.93346266654567,5.473341253074537e-10,"rho w różnicach = 0.027 (H0: -0,5)"
+Greene (heteroskedastyczność grupowa),1107.5492250127927,1.0119449706382933e-225,chi2(16)
+Pesaran CD (FE + lata),-3.1445103562277708,0.001663650227909243,średnia korelacja = -0.063
+Pesaran CD (FE bez lat),38.434682857083644,0.0,średnia korelacja = 0.766

@@ -1,0 +1,7 @@
+﻿test,specyfikacja,statystyka,df,p,uwaga
+Hausman (klasyczny),z efektami lat,,4,,V_FE - V_RE nie jest dodatnio określona (min wart. własna -0.00018); surowa statystyka 47.0 bez interpretacji
+"Mundlak (klaster, chi2)",z efektami lat,8.156263406767598,4,0.08601889613503796,asymptotyczny
+"Mundlak (klaster, F)",z efektami lat,2.0390658516918996,4,0.1402734196381978,"F(q, G-1), G-1 = 15"
+Hausman (klasyczny),bez efektów lat,5.0789331161068345,4,0.27929393198099073,OK
+"Mundlak (klaster, chi2)",bez efektów lat,6.347682413706246,4,0.17464421313949297,asymptotyczny
+"Mundlak (klaster, F)",bez efektów lat,1.5869206034265615,4,0.22896593078099722,"F(q, G-1), G-1 = 15"
