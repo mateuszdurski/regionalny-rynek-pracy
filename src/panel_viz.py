@@ -91,3 +91,36 @@ def plot_residuals(
     fig.suptitle(title)
     fig.tight_layout()
     return fig
+
+
+def plot_between(frame: pd.DataFrame, y: str = "ln_bezrobocie", x: list[str] | None = None) -> Figure:
+    """Różnice między województwami: średnie z lat (jeden punkt na województwo), jedna zmienna objaśniająca na panel."""
+    x = list(x or ["ln_pkb_per_capita", "ln_wynagrodzenia", "ln_inwestycje_na_mieszkanca", "ln_ludnosc"])
+    labels = {  # fragment nazwy kolumny -> podpis panelu
+        "pkb": "ln PKB per capita",
+        "wynagrodz": "ln wynagrodzenia",
+        "inwest": "ln inwestycje na mieszk.",
+        "ludnosc": "ln ludność",
+    }
+    means = frame[[y, *x]].groupby(level="unit_id").mean()  # średnie z lat
+    names = frame["unit_name"].groupby(level="unit_id").first()  # nazwy województw (WIELKIE LITERY)
+    short = names.map(lambda n: SHORT_NAMES.get(n, n.title()))  # skróty do podpisów
+    east = names.isin(EASTERN_POLAND)  # Polska Wschodnia
+    fig, axes = plt.subplots(1, len(x), figsize=(15, 4.4), sharey=True)  # jeden panel na zmienną
+    for ax, col in zip(axes, x, strict=True):
+        ax.scatter(means.loc[~east, col], means.loc[~east, y], s=32, color=MAIN_COLOR, label="pozostałe")
+        ax.scatter(means.loc[east, col], means.loc[east, y], s=32, color=ACCENT_COLOR, label="Polska Wschodnia")
+        slope, intercept = np.polyfit(means[col], means[y], 1)  # prosta OLS dla jednej zmiennej
+        grid = np.linspace(means[col].min(), means[col].max(), 20)
+        ax.plot(grid, intercept + slope * grid, color="grey", ls="--", lw=1)
+        for uid in means.index:  # podpisy punktów
+            point = (means.loc[uid, col], means.loc[uid, y])  # współrzędne punktu
+            ax.annotate(short[uid], point, xytext=(3, 3), textcoords="offset points", fontsize=8)
+        label = next(v for k, v in labels.items() if k in col)  # czytelna nazwa zmiennej
+        ax.set_title(f"{label} (r = {np.corrcoef(means[col], means[y])[0, 1]:.2f})")
+        ax.set_xlabel("średnia z lat 2004-2024")
+    axes[0].set_ylabel("średnie ln(bezrobocie)")
+    axes[0].legend()
+    fig.suptitle("Różnice między województwami (średnie z lat, 16 punktów)")
+    fig.tight_layout()
+    return fig

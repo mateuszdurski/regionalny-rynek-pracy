@@ -2,9 +2,10 @@
 Modele panelowe dla rynku pracy (notebook 03, pytanie 1: co determinuje bezrobocie).
 
 Zawartość (kolejność jak w pliku):
-1. ramka modelowa (MultiIndex, logarytmy, wskaźniki względne) i miary zmienności po usunięciu efektów,
+1. ramka modelowa (MultiIndex, logarytmy, wskaźniki względne) i rozkład zmienności (między, w czasie, reszta),
 2. estymatory (Pooled, FE, RE, pierwsze różnice) i tabele współczynników,
 3. wybór FE vs RE: test Hausmana (ręcznie) i test Mundlaka,
+3b. różnice między województwami: estymator między (opisowo, 16 punktów) i udział skoków w serii ludności,
 4. diagnostyka reszt (VIF, Wooldridge, Greene, Pesaran CD),
 5. wnioskowanie przy 16 klastrach: wild cluster bootstrap, symulacja placebo,
 6. odporność (warianty próby i specyfikacji),
@@ -17,12 +18,13 @@ from __future__ import annotations  # nowoczesne podpowiedzi typów
 
 import logging  # komunikaty zamiast print
 import time  # pomiar czasu i szacowanie czasu do końca
+from concurrent.futures import ProcessPoolExecutor  # równoległe losowania w symulacji placebo
 from dataclasses import dataclass  # lekkie kontenery wyników testów
 
 import numpy as np  # logarytmy i algebra liniowa
 import pandas as pd  # tabele
 from scipy import stats  # rozkłady chi-kwadrat i F
-from linearmodels.panel import FirstDifferenceOLS, PanelOLS, PooledOLS, RandomEffects  # modele panelowe
+from linearmodels.panel import BetweenOLS, FirstDifferenceOLS, PanelOLS, PooledOLS, RandomEffects  # modele panelowe
 
 import src.eda_utils as eda  # wskaźniki względne z etapu 2
 import src.validation as val  # zbiorcze zgłaszanie problemów
@@ -93,6 +95,28 @@ def remaining_variation(frame: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
             "po_obu_efektach": (two_way_demean(frame, cols) ** 2).sum() / total * 100,
         }
     )
+
+
+def variation_decomposition(frame: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    """
+    Rozkład całkowitej sumy kwadratów zmiennych (w %) na trzy części oraz udział stałych różnic w zróżnicowaniu.
+
+    miedzy_wojewodztwami: stałe różnice poziomów (średnie z lat), wspolny_wzorzec_lat: średnia wszystkich
+    województw w danym roku (trend, cykl), reszta_fe_z_latami: to, z czego korzysta FE z efektami lat.
+    udzial_stalych_w_zroznicowaniu: stałe różnice / (stałe różnice + reszta), czyli jaka część zróżnicowania
+    województw w typowym roku wynika z różnic stałych w czasie.
+    """
+    rem = remaining_variation(frame, cols)  # po efektach województw i po obu efektach
+    out = pd.DataFrame(
+        {
+            "miedzy_wojewodztwami": 100 - rem["po_efektach_wojewodztw"],
+            "wspolny_wzorzec_lat": rem["po_efektach_wojewodztw"] - rem["po_obu_efektach"],
+            "reszta_fe_z_latami": rem["po_obu_efektach"],
+        }
+    )
+    stale = out["miedzy_wojewodztwami"]  # część stała w czasie
+    out["udzial_stalych_w_zroznicowaniu"] = stale / (stale + out["reszta_fe_z_latami"]) * 100
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -453,6 +477,78 @@ def fe_vs_re_summary(frame: pd.DataFrame, y: str = Y_DEFAULT, x: list[str] | Non
 
 
 # ---------------------------------------------------------------------------
+# Porcja 3b: różnice między województwami
+# ---------------------------------------------------------------------------
+
+
+def between_fit(frame: pd.DataFrame, y: str = Y_DEFAULT, x: list[str] | None = None):
+    """Estymator między województwami (BetweenOLS): regresja średnich z lat na średnich z lat, 16 punktów."""
+    x = list(x or X_DEFAULT)  # zmienne objaśniające
+    return BetweenOLS(frame[y], frame[x].assign(const=1.0)).fit(cov_type="unadjusted", debiased=True)
+
+
+def _ols_hc3(y: np.ndarray, x: np.ndarray) -> dict:
+    """OLS z błędami HC3 (zalecanymi przy małej próbie) i klasycznymi; wartości p z rozkładu t(n - k)."""
+    n_obs, n_par = x.shape  # liczba punktów i parametrów
+    xtx_inv = np.linalg.inv(x.T @ x)  # (X'X)^-1
+    beta = xtx_inv @ x.T @ y  # współczynniki
+    resid = y - x @ beta  # reszty
+    lever = np.einsum("ij,jk,ik->i", x, xtx_inv, x)  # dźwignie h_ii
+    meat = x.T @ (x * (resid**2 / (1 - lever) ** 2)[:, None])  # środek kanapki HC3
+    se_hc3 = np.sqrt(np.diag(xtx_inv @ meat @ xtx_inv))  # błędy HC3
+    se_classic = np.sqrt(np.diag(xtx_inv) * (resid @ resid) / (n_obs - n_par))  # błędy klasyczne
+    df_resid = n_obs - n_par  # stopnie swobody
+    return {
+        "coef": beta,
+        "se_hc3": se_hc3,
+        "p_hc3": 2 * stats.t.sf(np.abs(beta / se_hc3), df_resid),
+        "p_klasyczne": 2 * stats.t.sf(np.abs(beta / se_classic), df_resid),
+        "r2": 1 - (resid @ resid) / ((y - y.mean()) @ (y - y.mean())),
+        "n": n_obs,
+    }
+
+
+def between_table(frame: pd.DataFrame, y: str = Y_DEFAULT, x: list[str] | None = None) -> pd.DataFrame:
+    """
+    Różnice między województwami (opisowo): średnie z lat na średnich z lat, wszystkie zmienne razem i osobno.
+
+    16 punktów i silnie skorelowane zmienne, więc nie ma tu mowy o przyczynowości. Błędy HC3, rozkład t(n - k).
+    """
+    x = list(x or X_DEFAULT)  # zmienne objaśniające
+    means = frame[[y, *x]].groupby(level="unit_id").mean()  # średnie z lat, jedno województwo = jeden punkt
+    names = frame["unit_name"].groupby(level="unit_id").first().str.upper()  # nazwy do filtru
+    specs = [("wszystkie zmienne", means, x)]  # (nazwa, dane, zmienne)
+    specs += [(f"osobno: {_term_label(v)}", means, [v]) for v in x]  # jedna zmienna na raz
+    specs.append(("wszystkie zmienne, bez Mazowieckiego", means[names != "MAZOWIECKIE"], x))
+    rows = []  # wiersze tabeli
+    for name, data, xs in specs:  # po specyfikacjach
+        design = np.column_stack([np.ones(len(data)), data[xs].to_numpy()])  # stała + zmienne
+        fit = _ols_hc3(data[y].to_numpy(), design)  # współczynniki i błędy
+        for j, term in enumerate(xs, start=1):  # bez stałej
+            rows.append(
+                {
+                    "specyfikacja": name,
+                    "zmienna": _term_label(term),
+                    "coef": fit["coef"][j],
+                    "se_hc3": fit["se_hc3"][j],
+                    "p_hc3": fit["p_hc3"][j],
+                    "p_klasyczne": fit["p_klasyczne"][j],
+                    "r2": fit["r2"],
+                    "n": fit["n"],
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def jump_share(frame: pd.DataFrame, col: str = "ln_ludnosc") -> pd.Series:
+    """Udział (w %) każdego roku w sumie kwadratów rocznych zmian zmiennej, po usunięciu wspólnej zmiany roku."""
+    change = frame[col].groupby(level="unit_id").diff().dropna()  # zmiana rok do roku w województwie
+    change = change - change.groupby(level="rok").transform("mean")  # bez wspólnej zmiany roku
+    squares = (change**2).groupby(level="rok").sum()  # suma kwadratów w roku
+    return squares / squares.sum() * 100  # udział w %
+
+
+# ---------------------------------------------------------------------------
 # Porcja 4: diagnostyka i wybór błędów standardowych
 # ---------------------------------------------------------------------------
 
@@ -542,50 +638,75 @@ def _derangement(n: int, rng: np.random.Generator) -> np.ndarray:
             return perm
 
 
+PLACEBO_VARIANTS = {  # nazwa -> (estymator wariancji, szerokość okna)
+    "klasyczny": ("unadjusted", None),
+    "odporny": ("robust", None),
+    "klaster": ("clustered", None),
+    "Driscoll-Kraay (okno 2, domyślne)": ("kernel", None),
+    "Driscoll-Kraay (okno 4)": ("kernel", 4),
+}
+
+
+def _placebo_draw(task: tuple) -> dict[str, int]:
+    """Jedno losowanie placebo: liczba odrzuceń H0 (wśród współczynników) dla każdego estymatora."""
+    shuffled, y, x, boot_reps, boot_seed, alpha = task  # ramka z przemieszanym X i parametry
+    hits = {}  # nazwa estymatora -> liczba odrzuceń
+    for name, (cov, bandwidth) in PLACEBO_VARIANTS.items():  # estymatory analityczne
+        res = fit_one(shuffled, "fe_time", y, x, cov, bandwidth)
+        hits[name] = int((res.pvalues[x] < alpha).sum())
+    boot = wild_cluster_bootstrap(shuffled, y, x, reps=boot_reps, seed=boot_seed, ci=False)
+    hits["wild bootstrap"] = int((boot["p_boot"] < alpha).sum())
+    return hits
+
+
 def placebo_size(
     frame: pd.DataFrame,
     y: str = Y_DEFAULT,
     x: list[str] | None = None,
-    reps: int = 150,
+    reps: int = 500,
     boot_reps: int = 399,
     alpha: float = 0.05,
     seed: int = 123,
+    n_jobs: int = 1,
 ) -> pd.DataFrame:
     """
     Symulacja placebo: przypisujemy każdemu województwu losowo cudze szeregi X (y bez zmian).
 
     Prawdziwy efekt wynosi wtedy zero, więc odsetek odrzuceń H0 powinien wynosić ok. alpha.
     Odsetek większy od alpha oznacza zbyt optymistyczne błędy standardowe (zbyt częste fałszywe odkrycia).
+    Błąd Monte Carlo odsetka około 5% to ok. sqrt(0,05 * 0,95 / reps), czyli ok. 1 p.p. przy 500 losowaniach.
+    Losowania są generowane sekwencyjnie z jednego ziarna, więc wynik nie zależy od n_jobs.
     """
     x = list(x or X_DEFAULT)  # zmienne objaśniające
     rng = np.random.default_rng(seed)  # powtarzalność
     n_units = frame.index.get_level_values("unit_id").nunique()  # liczba województw
     n_years = frame.index.get_level_values("rok").nunique()  # liczba lat
     base = frame[x].to_numpy().reshape(n_units, n_years, len(x))  # X jako (N, T, k)
-    variants = {  # nazwa -> (estymator wariancji, szerokość okna)
-        "klasyczny": ("unadjusted", None),
-        "odporny": ("robust", None),
-        "klaster": ("clustered", None),
-        "Driscoll-Kraay (okno 2, domyślne)": ("kernel", None),
-        "Driscoll-Kraay (okno 4)": ("kernel", 4),
-    }
-    hits = {name: 0 for name in [*variants, "wild bootstrap"]}  # liczniki odrzuceń
-    trials = 0  # liczba testowanych współczynników
-    start = time.perf_counter()  # początek pomiaru czasu
-    for i in range(reps):  # po losowych przypisaniach
+    tasks = []  # parametry wszystkich losowań (generowane sekwencyjnie)
+    for _ in range(reps):
         shuffled = frame.copy()  # kopia ramki
         shuffled[x] = base[_derangement(n_units, rng)].reshape(-1, len(x))  # X przypisane innym województwom
-        for name, (cov, bw) in variants.items():  # estymatory analityczne
-            res = fit_one(shuffled, "fe_time", y, x, cov, bw)
-            hits[name] += int((res.pvalues[x] < alpha).sum())
-        boot = wild_cluster_bootstrap(shuffled, y, x, reps=boot_reps, seed=int(rng.integers(1_000_000)), ci=False)
-        hits["wild bootstrap"] += int((boot["p_boot"] < alpha).sum())
-        trials += len(x)
-        if (i + 1) % 10 == 0 or i == 0:  # postęp co 10 losowań
-            elapsed = time.perf_counter() - start  # czas od początku
-            eta = elapsed / (i + 1) * (reps - i - 1)  # szacowany czas do końca
-            logger.info("Placebo %s/%s, upłynęło %.0f s, do końca ok. %.0f s", i + 1, reps, elapsed, eta)
-    return pd.DataFrame({"odsetek_odrzucen": {k: v / trials for k, v in hits.items()}}).assign(cel=alpha)
+        tasks.append((shuffled, y, x, boot_reps, int(rng.integers(1_000_000)), alpha))
+    totals = {name: 0 for name in [*PLACEBO_VARIANTS, "wild bootstrap"]}  # liczniki odrzuceń
+    start = time.perf_counter()  # początek pomiaru czasu
+
+    def _collect(results) -> None:
+        """Sumuje wyniki losowań i raportuje postęp."""
+        for i, hits in enumerate(results):
+            for name, count in hits.items():
+                totals[name] += count
+            if (i + 1) % 25 == 0 or i == 0:  # postęp co 25 losowań
+                elapsed = time.perf_counter() - start  # czas od początku
+                eta = elapsed / (i + 1) * (reps - i - 1)  # szacowany czas do końca
+                logger.info("Placebo %s/%s, upłynęło %.0f s, do końca ok. %.0f s", i + 1, reps, elapsed, eta)
+
+    if n_jobs > 1:  # równolegle (osobne procesy; kolejność wyników zachowana)
+        with ProcessPoolExecutor(max_workers=n_jobs) as pool:
+            _collect(pool.map(_placebo_draw, tasks, chunksize=5))
+    else:  # sekwencyjnie
+        _collect(map(_placebo_draw, tasks))
+    trials = reps * len(x)  # liczba testowanych współczynników
+    return pd.DataFrame({"odsetek_odrzucen": {k: v / trials for k, v in totals.items()}}).assign(cel=alpha)
 
 
 # ---------------------------------------------------------------------------

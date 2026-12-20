@@ -1,7 +1,7 @@
 ﻿estymator,odsetek_odrzucen,cel
-klasyczny,0.5166666666666667,0.05
-odporny,0.515,0.05
-klaster,0.14666666666666667,0.05
-"Driscoll-Kraay (okno 2, domyślne)",0.5716666666666667,0.05
-Driscoll-Kraay (okno 4),0.5783333333333334,0.05
-wild bootstrap,0.06166666666666667,0.05
+klasyczny,0.5275,0.05
+odporny,0.509,0.05
+klaster,0.1285,0.05
+"Driscoll-Kraay (okno 2, domyślne)",0.579,0.05
+Driscoll-Kraay (okno 4),0.583,0.05
+wild bootstrap,0.0625,0.05
